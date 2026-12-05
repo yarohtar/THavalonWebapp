@@ -192,17 +192,15 @@ class GameState:
                      seating : list[str] | None = None, **kw) -> GameState:
         """Pass role_pool= (the host's selected roles) so that pauses for
         roles that can't be in the game are skipped. The rules default to
-        the builder's. `seating`: the proposal order, if not the deal's
-        (who has which role doesn't depend on it)."""
+        the builder's. `seating`: the proposal order, if not the deal's.
+        Who has which role, the first-round proposers and the round-2
+        starter come from the deal either way: the order is only the cycle
+        later rounds follow."""
         kw.setdefault("rules", builder.rules)
         roles = {builder[role]: role for role in builder}
-        if seating is None:
-            a, b = builder.get_first_mission_proposers()
-            return cls(builder.players, roles, team_sizes, double_fail_quest,
-                       (a, b), builder.get_second_mission_starter(), **kw)
-        seating = list(seating)
-        return cls(seating, roles, team_sizes, double_fail_quest,
-                   (seating[0], seating[1]), seating[2], **kw)
+        a, b = builder.get_first_mission_proposers()
+        return cls(list(seating or builder.players), roles, team_sizes, double_fail_quest,
+                   (a, b), builder.get_second_mission_starter(), **kw)
 
     # ------------------------------------------------------------ proposal order
 
@@ -216,17 +214,16 @@ class GameState:
         return self.phase == Phase.FIRST_ROUND_PROPOSING and not self.first_round_teams
 
     def reorder(self, seating : list[str]):
-        """Change the proposal order (the host, before the first proposal):
-        the first two propose in round 1, the third starts round 2."""
+        """Change the proposal order (the host, before the first proposal).
+        Only the cycle changes: the first-round proposers and the round-2
+        starter stay who they are; round 2 goes on from the starter."""
         if not self.can_reorder():
             raise RuleError("The proposal order can't change once a team has been proposed.")
         seating = list(seating)
         if sorted(seating) != sorted(self.seating):
             raise RuleError("The new order must list every player once.")
         self.seating = seating
-        self.first_proposers = (seating[0], seating[1])
-        self.round2_starter = seating[2]
-        self.leader_index = 2
+        self.leader_index = seating.index(self.round2_starter)
         if self.lady_holder is not None:
             self.lady_holder = self._lady_start()
         self._emit("reorder", seating=list(seating))

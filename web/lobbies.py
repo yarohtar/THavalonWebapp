@@ -111,18 +111,12 @@ class Lobby:
 
     def restart_game(self, roles : list[Role], settings : GameSettings,
                      ruleset : RuleSet | None = None):
-        """Deal a new game. With the host's order: same order around the
-        table, starting from a random player (so the first proposers still
-        change every game)."""
+        """Deal a new game, in the host's proposal order if they chose one.
+        The first-round proposers and round-2 starter are random either way."""
         seating = None
         if self.order is not None:
-            order = self.proposal_order()
-            start = random.randrange(len(order)) if order else 0
-            order = order[start:] + order[:start]
-            seating = [self._players[u] for u in order]
+            seating = [self._players[u] for u in self.proposal_order()]
         self.current_game.restart(roles, self._players, settings, ruleset, seating)
-        if seating is not None:
-            self.order = order      # the list on the host page matches the game
 
 
 class Lobbies:

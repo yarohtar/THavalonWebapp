@@ -191,10 +191,10 @@ for friends and playtests alone with bots (`tools/bots.py`).
 
 - Proposal order: a strip at the top of every player's page (and the host panel) shows the
   order and who proposes now. The host reorders players on the host page (↑/↓, Shuffle;
-  `/host/order`) — before the deal (`Lobby.order`, uuids; None = random each deal;
-  set = each deal rotates it to a random first player) and in a
-  game until the first team is proposed (`GameState.reorder`, undoable). Positions keep their
-  meaning (1–2 propose round 1, 3 starts round 2); roles don't depend on the order.
+  `/host/order`) — before the deal (`Lobby.order`, uuids; None = random each deal) and in a
+  game until the first team is proposed (`GameState.reorder`, undoable). The order is only the
+  cycle later rounds follow: the two first-round proposers and the round-2 starter are random
+  players, independent of it (reordering never changes them), as are the roles.
 - Balin reworked: Good, must play a Fail to win; Evil see Balin as one of them, Agravaine is
   told who Balin is. Balin and Gareth share a place ("extras", `dealing.num_extras`): only one
   is dealt when both could be. Arthur/Galahad no longer see Gareth. All host-changeable.

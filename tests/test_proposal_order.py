@@ -14,16 +14,18 @@ ROLES = ["Merlin", "Percival", "Tristan", "Morgana", "Mordred"]
 
 # ---- engine ----
 
-def test_reorder_sets_proposers_round2_starter_and_lady():
+def test_reorder_changes_only_the_cycle():
     s, ctl = make_game(ROLES, lady=True)
     roles = dict(s.roles)
     ctl.reorder(["p3", "p1", "p4", "p0", "p2"])
     assert s.seating == ["p3", "p1", "p4", "p0", "p2"]
-    assert s.first_proposers == ("p3", "p1") and s.round2_starter == "p4"
-    assert s.lady_holder == "p1"               # the player before the round-2 starter
+    # The first-round proposers and the round-2 starter don't move.
+    assert s.first_proposers == ("p0", "p1") and s.round2_starter == "p2"
+    assert s.leader == "p2"
+    assert s.lady_holder == "p0"               # the player before the round-2 starter
     assert s.roles == roles                    # roles don't move
-    assert set(ctl.available_actions("p3")) == {"propose_first_round"}
-    assert "propose_first_round" not in ctl.available_actions("p0")
+    assert "propose_first_round" in ctl.available_actions("p0")
+    assert "propose_first_round" not in ctl.available_actions("p3")
 
 
 def test_reorder_can_be_undone_and_only_before_the_first_proposal():
@@ -41,30 +43,27 @@ def test_reorder_can_be_undone_and_only_before_the_first_proposal():
         ctl.reorder(["p4", "p3", "p2", "p1", "p0"])
 
 
-def test_round2_and_tiebreak_follow_the_new_order():
+def test_later_rounds_follow_the_new_order():
     s, ctl = make_game(ROLES)
-    ctl.reorder(["p2", "p4", "p0", "p3", "p1"])
-    ctl.act("p2", "propose_first_round", team=["p0", "p1"])
-    ctl.act("p4", "propose_first_round", team=["p2", "p3"])
-    for p, choice in zip(s.seating, ["p2", "p2", "p4", "p4", "p2"]):
-        ctl.act(p, "vote_first_round", proposer=choice)
-    assert s.current_quest.leader == "p2"
+    ctl.reorder(["p3", "p1", "p4", "p0", "p2"])
+    ctl.act("p0", "propose_first_round", team=["p0", "p1"])
+    ctl.act("p1", "propose_first_round", team=["p2", "p3"])
+    for p in s.seating:
+        ctl.act(p, "vote_first_round", proposer="p0")
     for p in ("p0", "p1"):
         ctl.act(p, "play_card", card="Success")
     while s.phase != Phase.PROPOSING:
         for p in s.seating:
             if "ready" in ctl.available_actions(p):
                 ctl.act(p, "ready")
-    assert s.leader == "p0"
+    assert s.leader == "p2"                    # the round-2 starter
+    ctl.act("p2", "propose", team=["p0", "p1", "p2"])
+    for p in s.seating:
+        ctl.act(p, "vote", approve=False)
+    assert s.leader == "p3"                    # next after p2 in the new order (wraps)
 
 
 # ---- web ----
-
-def is_rotation(seating, order):
-    """The same order around the table, from any starting player."""
-    i = seating.index(order[0])
-    return seating[i:] + seating[:i] == list(order)
-
 
 def order_of(page):
     m = re.search(r'class="order-strip".*?</div>', page, re.S)
@@ -82,20 +81,23 @@ def test_players_see_the_order_and_the_host_can_change_it(web):
     wanted = ["Eve", "Dan", "Cat", "Bob", "Ann"]
     r = host.post("/host/order", data={"order": [uuid_of[p] for p in wanted]})
     assert r.status_code == 200 and "Eve" in r.get_json()["html"]
+    proposers = lobby.current_game.proposers
     state = web.LOBBIES.get(lobby.id).current_game.controller.state
-    assert state.seating == wanted and state.first_proposers == ("Eve", "Dan")
+    assert state.seating == wanted
+    assert [*state.first_proposers, state.round2_starter] == proposers
     panels = players["Ann"].get("/game/panels").get_json()
     assert order_of(panels["order"]) == wanted
 
     # After the first proposal the game keeps its order; the next game uses the new one.
-    players["Eve"].post("/game/action", data={"action": "propose_first_round",
+    first = state.first_proposers[0]
+    players[first].post("/game/action", data={"action": "propose_first_round",
                                                "team": ["Eve", "Dan"]})
     host.post("/host/order", data={"order": [uuid_of[p] for p in reversed(wanted)]})
     lobby = web.LOBBIES.get(lobby.id)
     assert lobby.current_game.controller.state.seating == wanted
     host.post("/restart", data={"items": ["Merlin", "Percival", "Morgana", "Mordred"]})
     state = web.LOBBIES.get(lobby.id).current_game.controller.state
-    assert is_rotation(state.seating, list(reversed(wanted)))
+    assert state.seating == list(reversed(wanted))
 
 
 def test_order_before_the_game_and_on_the_wait_page(web):
@@ -108,18 +110,15 @@ def test_order_before_the_game_and_on_the_wait_page(web):
     host.post("/restart", data={"items": ["Merlin", "Percival", "Morgana", "Mordred"]})
     lobby = web.LOBBIES.get(lobby.id)
     state = lobby.current_game.controller.state
-    assert is_rotation(state.seating, wanted)
-    assert lobby.current_game.proposers == state.seating[:3]
-    # The host page lists the game's order.
-    assert order_of(host.get("/host").get_data(as_text=True)) == state.seating
-    # Every new game starts from a random player, keeping the order.
-    starts = set()
+    assert state.seating == wanted
+    # The proposers are random players, whatever the order.
+    proposers = set()
     for _ in range(30):
         host.post("/restart", data={"items": ["Merlin", "Percival", "Morgana", "Mordred"]})
-        seating = web.LOBBIES.get(lobby.id).current_game.controller.state.seating
-        assert is_rotation(seating, wanted)
-        starts.add(seating[0])
-    assert len(starts) > 1
+        game = web.LOBBIES.get(lobby.id).current_game
+        assert game.controller.state.seating == wanted
+        proposers.add(tuple(game.proposers))
+    assert len(proposers) > 5
     # Shuffling goes back to random dealing.
     host.post("/host/order", data={"shuffle": "1"})
     lobby = web.LOBBIES.get(lobby.id)
