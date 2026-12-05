@@ -5,6 +5,8 @@
 <div class="player-page" data-panels-url="{{ url_for('play.panels') }}"
      data-action-url="{{ url_for('play.action') }}">
 
+    <div data-panel="order">{{ panels.order|safe }}</div>
+
     <section class="tab-page" id="tab-game">
         <div class="card game-card" data-panel="game">{{ panels.game|safe }}</div>
     </section>

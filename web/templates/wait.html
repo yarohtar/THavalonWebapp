@@ -5,6 +5,16 @@
     <p>Welcome {{ name }}!</p>
     {% if in_lobby %}
     <p>You're in {{ lobby.name }}. Wait for the host to start the game.</p>
+    {% if lobby.order is not none %}
+    {% set players = lobby.snapshot() %}
+    <div class="order-strip" aria-label="Proposal order">
+        <span class="order-label">Proposal order</span>
+        {% for uuid in lobby.proposal_order() %}
+        <span class="seat name">{{ players[uuid] }}</span>
+        {%- if not loop.last %}<span class="sep" aria-hidden="true">→</span>{% endif %}
+        {% endfor %}
+    </div>
+    {% endif %}
     {% else %}
     <form method="POST" action="{{ url_for('player.join_lobby', lobby_id = lobby.id) }}">
         <button type="submit">
@@ -19,5 +29,5 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script>Events.reloadOn('new-game');</script>
+<script>Events.reloadOn('new-game', 'order');</script>
 {% endblock %}

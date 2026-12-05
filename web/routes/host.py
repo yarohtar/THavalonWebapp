@@ -6,6 +6,7 @@ import flask
 from flask import Blueprint, g, request, session, url_for
 from flask.views import MethodView
 
+from thavalon import RuleError
 from thavalon.dealing import DEFAULT_TEAM_SIZES, default_num_evils, num_extras
 from thavalon.roles import balin, gareth, roles_named
 from thavalon.ruleset import SETTINGS
@@ -13,6 +14,7 @@ from web import events, host_settings as prefs, panels
 from web.games import GameSettings, extras_label
 from web.lobbies import LOBBIES, LOBBIES_CHANNEL, Lobby, close_lobby, random_game_name
 from web.routes.common import change_game
+from web.store import Conflict
 from web.visitor import hosted_game_lobby, my_lobby
 
 bp = Blueprint('host', __name__)
@@ -178,6 +180,30 @@ def save():
     prefs.save_selection(request.form.getlist('items'), request.form.get('lady') == '1')
     prefs.save_pref_ruleset(ruleset)
     return render_host(lobby, saved = True)
+
+
+@bp.route("/host/order", methods=["POST"])
+def order():
+    """Change the proposal order (`order`: uuids), or shuffle it (`shuffle`).
+    Answers with the host page's new order list."""
+    lobby = my_lobby()
+    if lobby is None:
+        return flask.jsonify(error = "You aren't hosting a game."), 400
+    before = lobby.current_game.controller.state.seating if lobby.current_game.controller else None
+    if request.form.get('shuffle'):
+        change = lambda l: l.shuffle_order()
+    else:
+        uuids = request.form.getlist('order')
+        change = lambda l: l.set_order(uuids)
+    try:
+        lobby, _ = LOBBIES.update(lobby.id, change)
+    except (RuleError, KeyError, Conflict):
+        return flask.jsonify(error = "That didn't work, try again."), 400
+    events.publish(lobby.id, 'order')
+    game = lobby.current_game
+    if game.controller is not None and game.controller.state.seating != before:
+        events.publish(lobby.id, 'game-update')
+    return flask.jsonify(html = flask.render_template('host_order.html', lobby = lobby))
 
 
 # ---- running the game ----

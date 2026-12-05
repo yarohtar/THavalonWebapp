@@ -1,0 +1,35 @@
+{# Host page: the players in proposal order, with buttons to move them.
+   Re-rendered by /host/order (see the script in host.html). #}
+{% set players = lobby.snapshot() %}
+{% set order = lobby.proposal_order() %}
+<ol class="player-list order-list" id="order-list">
+{% for uuid in order %}
+    <li data-uuid="{{ uuid }}">
+        <div class="player-row">
+            <span class="order-name">{{ players[uuid] }}</span>
+            <span class="order-buttons">
+                <button type="button" class="order-btn" data-move="-1" aria-label="Move {{ players[uuid] }} up"
+                        {% if loop.first %}disabled{% endif %}>↑</button>
+                <button type="button" class="order-btn" data-move="1" aria-label="Move {{ players[uuid] }} down"
+                        {% if loop.last %}disabled{% endif %}>↓</button>
+                <form method="POST" action="{{ url_for('host.page') }}">
+                    <input type="hidden" name="player" value="{{ uuid }}">
+                    <button type="submit" class="remove-btn" aria-label="Remove {{ players[uuid] }}">❌</button>
+                </form>
+            </span>
+        </div>
+    </li>
+{% else %}
+    <li>Nobody has joined yet.</li>
+{% endfor %}
+</ol>
+{% if order %}
+<p class="setting-note">
+    {% if lobby.order is none %}Proposal order: random for each new game{% if lobby.current_game.controller %} (shown: the current game's){% endif %}. Move a player to fix it.
+    {% else %}Proposal order: the first two propose in the first round, the third starts round 2.
+    Each new game keeps this order around the table but starts from a random player.{% endif %}
+    Changes apply to the current game until its first team is proposed, and to every new game.
+</p>
+{% if order|length > 1 %}<button type="button" class="small-btn secondary" id="order-shuffle">Shuffle order</button>{% endif %}
+<p class="form-error" id="order-error" hidden></p>
+{% endif %}

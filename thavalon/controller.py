@@ -82,6 +82,10 @@ class GameController:
             raise NotAllowed("Not waiting for anyone.")
         self._record(self.state.advance, "Skipped waiting")
 
+    def reorder(self, seating : list[str]):
+        """Host: change the proposal order (before the first proposal)."""
+        self._record(lambda: self.state.reorder(seating), "Changed the proposal order")
+
     # ------------------------------------------------------------ actions
 
     def available_actions(self, player : str) -> dict[str, dict]:

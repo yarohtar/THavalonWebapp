@@ -42,6 +42,8 @@ class Lobby:
     played. Plain data, stored in Redis by Lobbies."""
     max_capacity : int = 10
     current_game : AvalonGame
+    # Proposal order the host chose (uuids), or None: random for each deal.
+    order : list[str] | None = None
 
     def __init__(self, host_uuid : str, name : str):
         self.id = secrets.token_urlsafe(6)
@@ -76,9 +78,51 @@ class Lobby:
     def __contains__(self, uuid : str):
         return uuid in self._players
 
+    def proposal_order(self) -> list[str]:
+        """The players (uuids) in proposal order: the host's order if they
+        chose one, else the current game's, else the order they joined.
+        Players not placed yet go last."""
+        game = self.current_game
+        if self.order is not None:
+            order = self.order
+        elif game.controller is not None:
+            order = game.seating_uuids()
+        else:
+            order = []
+        order = [u for u in order if u in self._players]
+        return order + [u for u in self._players if u not in order]
+
+    def set_order(self, uuids : list[str]):
+        """Host: the proposal order for this lobby's games. The current game
+        follows it too, if no team has been proposed yet."""
+        order = list(dict.fromkeys(u for u in uuids if u in self._players))
+        self.order = order + [u for u in self._players if u not in order]
+        if self.current_game.can_reorder():
+            self.current_game.reorder(self.order)
+
+    def shuffle_order(self):
+        """Host: back to a random order (for the current game, if it can
+        still change, and for each deal from now on)."""
+        self.order = None
+        if self.current_game.can_reorder():
+            order = self.current_game.seating_uuids()
+            random.shuffle(order)
+            self.current_game.reorder(order)
+
     def restart_game(self, roles : list[Role], settings : GameSettings,
                      ruleset : RuleSet | None = None):
-        self.current_game.restart(roles, self._players, settings, ruleset)
+        """Deal a new game. With the host's order: same order around the
+        table, starting from a random player (so the first proposers still
+        change every game)."""
+        seating = None
+        if self.order is not None:
+            order = self.proposal_order()
+            start = random.randrange(len(order)) if order else 0
+            order = order[start:] + order[:start]
+            seating = [self._players[u] for u in order]
+        self.current_game.restart(roles, self._players, settings, ruleset, seating)
+        if seating is not None:
+            self.order = order      # the list on the host page matches the game
 
 
 class Lobbies:

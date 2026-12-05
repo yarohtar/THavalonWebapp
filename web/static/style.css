@@ -1207,3 +1207,52 @@ body > .game-toast { width: auto; padding: 0.7rem 1.1rem; }
 /* Game changes in the tap-preview sheet. */
 .term-sheet-panel .game-rule-notes { margin: 0.6rem 0 0; }
 .term-sheet-panel .game-rule-notes ul { padding-left: 1.1rem; }
+
+/* Host page: players in proposal order, with move buttons */
+.order-list li { list-style-type: decimal; }
+.order-list li::marker { color: var(--gold); font-weight: 600; }
+.order-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.order-buttons { display: flex; align-items: center; gap: 0.3rem; }
+button.order-btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    font-size: 1.1rem;
+    line-height: 1;
+    background: transparent;
+    color: var(--gold-light);
+    border: 1px solid rgba(202, 168, 74, 0.5);
+    border-radius: 50%;
+}
+button.order-btn:disabled { opacity: 0.3; background: transparent; color: var(--gold-light); }
+#order-shuffle { margin-top: 0.4rem; }
+
+/* Proposal order strip at the top of the player page / host panel (not interactive) */
+.order-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem 0.2rem;
+    margin: 0 auto 0.6rem;
+    font-size: 0.85rem;
+    user-select: none;
+}
+.order-strip .order-label {
+    width: 100%;
+    text-align: center;
+    font-size: 0.75rem;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    opacity: 0.6;
+}
+.order-strip .seat {
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid rgba(202, 168, 74, 0.35);
+    white-space: nowrap;
+}
+.order-strip .seat.now { background: var(--gold); color: var(--ink); font-weight: 700; border-color: var(--gold); }
+.order-strip .seat.next { border-color: var(--gold); border-style: dashed; }
+.order-strip .seat.done { opacity: 0.45; }
+.order-strip .sep { opacity: 0.5; }

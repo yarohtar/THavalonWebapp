@@ -103,7 +103,6 @@ class AvalonGame:
     """The game a lobby is playing (or nothing yet: controller is None)."""
     player_info : dict[str, RoleInfo]   # uuid -> what they were told
     roles_in_game : list[Role]          # the host's selection
-    proposers : list[str]               # round-1 proposers, then the round-2 starter
     rules : dict | None = None          # GameSettings.resolve()'s result
     ruleset : RuleSet | None = None     # the host's rules (None in games from before)
     controller : GameController | None = None
@@ -120,6 +119,31 @@ class AvalonGame:
     def game_ruleset(self) -> RuleSet:
         return self.ruleset or DEFAULT_RULES
 
+    @property
+    def proposers(self) -> list[str]:
+        """Round-1 proposers, then the round-2 starter. (Older pickles stored
+        this as an attribute; the property takes precedence.)"""
+        s = self.controller.state
+        return [*s.first_proposers, s.round2_starter]
+
+    def can_reorder(self) -> bool:
+        return self.controller is not None and self.controller.state.can_reorder()
+
+    def seating_uuids(self) -> list[str]:
+        """The game's proposal order, as uuids."""
+        uuid_of = {}
+        for uuid, name in self.names.items():
+            uuid_of.setdefault(name, uuid)
+        return [uuid_of[p] for p in self.controller.state.seating]
+
+    def reorder(self, uuids : list[str]):
+        """Host: put the game's players in this order (uuids; players not in
+        the game are ignored, game players missing from it go last)."""
+        order = list(dict.fromkeys(self.names[u] for u in uuids if u in self.names))
+        seating = self.controller.state.seating
+        order += [p for p in seating if p not in order]
+        self.controller.reorder(order)
+
     def __getitem__(self, uuid : str) -> RoleInfo:
         return self.player_info[uuid]
 
@@ -129,17 +153,20 @@ class AvalonGame:
     # ---- starting a game ----
 
     def restart(self, roles_in_game : list[Role], players : dict[str, str],
-                settings : GameSettings, ruleset : RuleSet | None = None):
+                settings : GameSettings, ruleset : RuleSet | None = None,
+                seating : list[str] | None = None):
         """Deal a new game. Everything is built first, so a bad setting
-        (ValueError) leaves the old game intact."""
+        (ValueError) leaves the old game intact. `seating`: the proposal
+        order (names), if the host chose one; else the deal's random order."""
         ruleset = ruleset or DEFAULT_RULES
         rules = settings.resolve(len(players), roles_in_game, ruleset)
         deal = AvalonBuilder(list(players.values()), roles_in_game,
                              rules['num_evils'], rules = ruleset)
-        self.install(deal, roles_in_game, players, rules)
+        self.install(deal, roles_in_game, players, rules, seating)
 
     def install(self, deal : AvalonBuilder, roles_in_game : list[Role],
-                players : dict[str, str], rules : dict):
+                players : dict[str, str], rules : dict,
+                seating : list[str] | None = None):
         """Start a game from roles already dealt (restart, or a dev scenario).
         The game's rule settings are the deal's."""
         self.player_info = {}
@@ -151,12 +178,11 @@ class AvalonGame:
             uuid_of.setdefault(name, uuid)
         for role in deal:
             self.player_info[uuid_of[deal[role]]] = RoleInfo(role, deal)
-        self.proposers = deal.get_first_mission_proposers() + [deal.get_second_mission_starter()]
         self.names = dict(players)
         self.host_vote = None
         self.game_number += 1
         self.controller = GameController(GameState.from_builder(
-            deal, rules['team_sizes'], rules['double_fail'],
+            deal, rules['team_sizes'], rules['double_fail'], seating,
             role_pool = roles_in_game, lady_of_the_lake = rules['lady']))
 
     # ---- playing ----

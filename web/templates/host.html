@@ -35,28 +35,9 @@
     </form>
 
     <h2>Players ({{ num_players }})</h2>
-    <ul>
-        <li>
-            <ul class="player-list">
-    {% for player in players %}
-        <li>
-            <div class="player-row">
-                {{ players[player] }}
-            <form method="POST"
-                  action="{{ url_for('host.page') }}">
-
-                <input type="hidden" name="player" value="{{ player }}">
-                <button type="submit" class="remove-btn">❌</button>
-            </form>
-            </div>
-        </li>
-    {% else %}
-        <li>Nobody has joined yet.</li>
-    {% endfor %}
-            </ul>
-        </li>
-    </ul>
-
+    <div id="order-box" data-order-url="{{ url_for('host.order') }}">
+        {% include "host_order.html" %}
+    </div>
 
     <p class="form-error" id="players-changed" hidden>
         Players have changed. <a href="{{ url_for('host.page') }}">Refresh</a> to update the list and team sizes.
@@ -341,6 +322,43 @@
         refresh();
     });
     refresh();
+})();
+</script>
+<script>
+(function () {
+    // Proposal order: move players up/down (or shuffle) without reloading,
+    // so half-made changes to the settings below survive.
+    const box = document.getElementById('order-box');
+    function send(body) {
+        fetch(box.dataset.orderUrl, {method: 'POST', body: body, credentials: 'same-origin'})
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (d.html !== undefined) { box.innerHTML = d.html; return; }
+                const err = document.getElementById('order-error');
+                if (err) { err.textContent = d.error || "That didn't work."; err.hidden = false; }
+            })
+            .catch(function () { location.reload(); });
+    }
+    box.addEventListener('click', function (e) {
+        const shuffle = e.target.closest('#order-shuffle');
+        if (shuffle) {
+            const body = new FormData();
+            body.append('shuffle', '1');
+            return send(body);
+        }
+        const b = e.target.closest('button[data-move]');
+        if (!b) return;
+        const items = Array.from(box.querySelectorAll('li[data-uuid]'));
+        const i = items.indexOf(b.closest('li'));
+        const j = i + parseInt(b.dataset.move, 10);
+        if (i < 0 || j < 0 || j >= items.length) return;
+        const uuids = items.map(function (li) { return li.dataset.uuid; });
+        uuids.splice(j, 0, uuids.splice(i, 1)[0]);
+        const body = new FormData();
+        uuids.forEach(function (u) { body.append('order', u); });
+        box.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+        send(body);
+    });
 })();
 </script>
 <script>

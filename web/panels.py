@@ -42,7 +42,8 @@ def panels(game : AvalonGame, uuid : str | None) -> dict:
         return dict(host = render_template('game/host_panel.html', **ctx))
     key, pending = vote_status(view, hv)
     key = f'{game.game_number}:{key}' if key else ''
-    return dict(game = render_template('game/panel.html', **ctx),
+    return dict(order = render_template('game/order.html', **ctx),
+                game = render_template('game/panel.html', **ctx),
                 abilities = render_template('game/abilities.html', **ctx),
                 vote = render_template('game/vote.html', vote_key = key,
                                        vote_pending = pending, **ctx))
