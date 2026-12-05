@@ -7,7 +7,7 @@ from thavalon.cards import quest_succeeds
 from thavalon.controller import MAX_UNDO
 from thavalon.errors import NotAllowed, RuleError
 from thavalon.ruleset import RuleSet
-from thavalon.state import Phase
+from thavalon.state import Phase, Proposal, Quest
 from helpers import (F, Q, R, S, approve_and_play, everyone, finish_pauses, make_game,
                      play_cards, play_first_round)
 
@@ -289,6 +289,60 @@ def test_no_result_pause_when_agravaine_not_selected():
     state.possible_roles.discard("Agravaine")
     play_first_round(ctl, team=("p0", "p3"), cards={"p3": F})    # 1 Fail of 2 needed
     assert state.successes == 1 and state.phase == Phase.PROPOSING
+
+
+def _pause_after(quest_kwargs, rules=None, setup=None):
+    """Whether a successful quest built from `quest_kwargs` pauses for Agravaine."""
+    names = ["Arthur", "Servant", "Servant", "Mordred", "Agravaine", "Morgana", "Servant"]
+    state, ctl = make_game(names, sizes=(2, 3, 3, 4, 4), rules=rules)
+    if setup:
+        setup(state)
+    q = Quest(round=state.round, leader="p0", fails_needed=2, succeeded=True, **quest_kwargs)
+    state.quests.append(q)
+    return state._betrayal_pause_needed()
+
+
+def test_result_pause_only_if_a_fail_could_be_agravaines():
+    team = ["p0", "p1", "p4"]
+    # A Fail nobody can be tied to: anyone on the team could be Agravaine.
+    assert _pause_after(dict(team=team, played=[S, S, F]))
+    # The only Fail was revealed as p0's and Agravaine must play Fail, so
+    # only p0 could be Agravaine ...
+    assert _pause_after(dict(team=team, played=[S, S, F], revealed={"p0": F}))
+    # ... and once p0 has proclaimed as Arthur, nobody could.
+    def proclaimed(state):
+        state.proclaimed = True
+    assert not _pause_after(dict(team=team, played=[S, S, F], revealed={"p0": F}),
+                            setup=proclaimed)
+    # A card shown as Success in an earlier quest: not Agravaine.
+    def shown_success(state):
+        state.quests.append(Quest(round=0, leader="p0", team=["p1", "p4"], fails_needed=1,
+                                  revealed={"p1": S}, played=[S, S], succeeded=True))
+    assert not _pause_after(dict(team=["p1", "p2"], played=[S, F], revealed={"p2": S}),
+                            setup=shown_success)
+    # An earlier quest with no Fail (and no card removed): nobody on it is Agravaine.
+    def no_fail_quest(state):
+        state.quests.append(Quest(round=0, leader="p0", team=["p1", "p4"], fails_needed=1,
+                                  played=[S, S], succeeded=True))
+    assert not _pause_after(dict(team=["p1", "p4"], played=[S, F]), setup=no_fail_quest)
+    assert _pause_after(dict(team=["p1", "p2"], played=[S, F]), setup=no_fail_quest)
+    def removed_quest(state):
+        state.quests.append(Quest(round=0, leader="p0", team=["p1", "p4"], fails_needed=1,
+                                  played=[S], removed="p4", succeeded=True))
+    assert _pause_after(dict(team=["p1", "p4"], played=[S, F]), setup=removed_quest)
+    # ... unless Agravaine may play Success.
+    assert _pause_after(dict(team=["p1", "p2"], played=[S, F], revealed={"p2": S}),
+                        rules=RuleSet({"Agravaine.must_fail": False}), setup=shown_success)
+
+
+def test_result_pause_with_sorceress_declared_on_the_team():
+    def sorceress(state):
+        state.proposals.append(Proposal(1, 1, "p5", approved=False, sorceress_next="p2"))
+    # p5 declared Morgana; p2's card shown as Success: no one could be Agravaine.
+    assert not _pause_after(dict(team=["p5", "p2"], played=[F, S], revealed={"p2": S}),
+                            setup=sorceress)
+    # Strong Inquisition removed p2's card: it could have been Agravaine's Fail.
+    assert _pause_after(dict(team=["p5", "p2"], played=[F], removed="p2"), setup=sorceress)
 
 
 def test_arthur_cannot_proclaim_before_or_after_the_game():

@@ -494,17 +494,49 @@ class GameState:
                 and not self.gawain_exiled
                 and not (gawain is not None and gawain in q.team))
 
+    def _known_not_agravaine(self) -> set[str]:
+        """Players the whole table knows aren't Agravaine: they declared
+        another role or, when Agravaine must play Fail, a card of theirs was
+        shown to be something else."""
+        known = set()
+        if self._declared("Gawain"):
+            known.add(self._declared("Gawain"))
+        if self.proclaimed:
+            known.add(self.player_with_role("Arthur"))
+        if self.changeling_used:
+            known.add(self.player_with_role("Oberon"))
+        known |= {p.leader for p in self.proposals if p.sorceress_next is not None}
+        if self.rules["Agravaine.must_fail"]:
+            known |= {p for q in self.quests for p, c in q.revealed.items()
+                      if c != Card.FAIL}
+            # A revealed quest with every card shown and no Fail: nobody on
+            # it is Agravaine.
+            known |= {p for q in self.quests
+                      if q.succeeded is not None and q.removed is None
+                      and Card.FAIL not in q.played
+                      for p in q.team}
+        return known
+
     def _betrayal_pause_needed(self) -> bool:
+        """Could Agravaine be on this successful quest, as far as the table
+        knows? Only then does everyone wait for them."""
         q = self.current_quest
+        if "Agravaine" not in self.possible_roles or not q.succeeded:
+            return False
         agravaine = self._declared("Agravaine")
-        # Agravaine must play Fail (by default): if every card is shown
-        # (none removed by Strong Inquisition) and none is a Fail,
-        # Agravaine wasn't on the quest.
-        no_agravaine_card = (self.rules["Agravaine.must_fail"] and q.removed is None
-                             and Card.FAIL not in q.played)
-        return ("Agravaine" in self.possible_roles and q.succeeded
-                and not no_agravaine_card
-                and not (agravaine is not None and agravaine not in q.team))
+        if agravaine is not None:
+            candidates = {agravaine} & set(q.team)
+        else:
+            candidates = set(q.team) - self._known_not_agravaine()
+        if not self.rules["Agravaine.must_fail"]:
+            return bool(candidates)
+        # Agravaine played a Fail: either a Fail shown on the table or the
+        # card Strong Inquisition removed (unseen).
+        unattributed_fails = (q.played.count(Card.FAIL)
+                              - sum(c == Card.FAIL for c in q.revealed.values()))
+        return any(p == q.removed or q.revealed.get(p) == Card.FAIL
+                   or (p not in q.revealed and unattributed_fails > 0)
+                   for p in candidates)
 
     def _to_reveal(self):
         if self._reveal_pause_needed():
